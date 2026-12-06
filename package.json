@@ -1,0 +1,20 @@
+{
+  "name": "zihin-atlasi-voice-engine",
+  "version": "1.0.0",
+  "description": "Zihin Atlası için Gemini Live API (3.1 Flash Live) ve Gemini 3.8 Flash TTS gerçek zamanlı sesli NPC motoru",
+  "main": "server/proxy.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/proxy.js",
+    "dev": "node --watch server/proxy.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}
