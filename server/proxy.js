@@ -148,6 +148,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.use(express.json({ limit: MAX_JSON_BODY_LIMIT }));
+const atlasGate = require('./pin-gate.cjs').createGate(process.env.ATLAS_GATE_CONFIG);
+atlasGate.install(app, express);
 
 app.get('/health', (_req, res) => {
   res.status(200).json({
@@ -296,11 +298,7 @@ const atlasStatic = express.static(path.join(atlasSiteRoot, 'atlas-dist'), {
   index: 'index.html',
   dotfiles: 'ignore',
   redirect: false,
-  setHeaders(res, file) {
-    const name = path.relative(atlasSiteRoot, file).split(path.sep).join('/');
-    if (name.startsWith('atlas-dist/assets/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    else if (/\.(?:html|js|webmanifest)$/.test(name)) res.setHeader('Cache-Control', 'no-cache');
-  },
+  setHeaders(res) { res.setHeader('Cache-Control', 'private, no-store'); },
 });
 app.use((req, res, next) => {
   if (!['GET', 'HEAD'].includes(req.method) || /^\/(?:health|api|ws)(?:\/|$)/i.test(req.path)) return next();
@@ -308,7 +306,7 @@ app.use((req, res, next) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws/live' });
+const wss = new WebSocketServer({ server, path: '/ws/live', verifyClient: atlasGate.verifySocket });
 
 function sendJsonToClient(clientWs, payload) {
   try {
