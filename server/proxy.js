@@ -133,6 +133,7 @@ function buildSystemInstruction(npcConfig) {
 const app = express();
 
 const allowedOriginsList = ALLOWED_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean);
+if (!allowedOriginsList.includes('https://zihin-atlas.onrender.com')) allowedOriginsList.push('https://zihin-atlas.onrender.com');
 const corsOptions = {
   origin(origin, callback) {
     if (!origin || allowedOriginsList.includes('*') || allowedOriginsList.includes(origin)) {
@@ -274,6 +275,36 @@ app.post('/api/tts', async (req, res) => {
     logError('TTS', 'TTS işleme hatası', err);
     res.status(500).json({ error: 'TTS isteği işlenirken sunucu hatası oluştu.' });
   }
+});
+
+// Serve the packaged Atlas frontend on this Render service without changing the API.
+const atlasArchives = [
+  ['atlas-media-1.tar.gz', '2d18bc80ff9e697afbcb057bb43a93ba54298ad18c594100e347b7eb45dbbe12'],
+  ['atlas-media-2.tar.gz', '459751d0bf3eccdaef049214f2e9b7eae39005db7bb05912a3e1d7dc5bafa5f1'],
+  ['atlas-media-3.tar.gz', 'a3b35011197cf04b277ae33ca329ffeac195cc6ded4eefc5c3e0165b3a1c7ebc']
+];
+const atlasSiteRoot = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'zihin-atlas-'));
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+for (const [filename, expected] of atlasArchives) {
+  const packed = path.join(__dirname, filename);
+  const actual = createHash('sha256').update(fs.readFileSync(packed)).digest('hex');
+  if (actual !== expected) throw new Error('Invalid Atlas bundle: ' + filename);
+  execFileSync('tar', ['-xzf', packed, '-C', atlasSiteRoot, '--no-same-owner', '--no-same-permissions']);
+}
+const atlasStatic = express.static(path.join(atlasSiteRoot, 'atlas-dist'), {
+  index: 'index.html',
+  dotfiles: 'ignore',
+  redirect: false,
+  setHeaders(res, file) {
+    const name = path.relative(atlasSiteRoot, file).split(path.sep).join('/');
+    if (name.startsWith('atlas-dist/assets/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (/\.(?:html|js|webmanifest)$/.test(name)) res.setHeader('Cache-Control', 'no-cache');
+  },
+});
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method) || /^\/(?:health|api|ws)(?:\/|$)/i.test(req.path)) return next();
+  return atlasStatic(req, res, next);
 });
 
 const server = http.createServer(app);
